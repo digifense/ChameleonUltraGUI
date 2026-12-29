@@ -671,6 +671,16 @@ class ChameleonCommunicator {
     return JablotronCard.fromBytes(resp.data);
   }
 
+  Future<ParadoxCard?> readParadox() async {
+    var resp = await sendCmd(ChameleonCommand.scanParadoxTag);
+
+    if (resp!.data.isEmpty) {
+      return null;
+    }
+
+    return ParadoxCard.fromBytes(resp.data);
+  }
+
   Future<void> setEM410XEmulatorID(Uint8List uid) async {
     await sendCmd(ChameleonCommand.setEM410XemulatorID, data: uid);
   }
@@ -693,6 +703,10 @@ class ChameleonCommunicator {
 
   Future<void> setJablotronEmulatorID(Uint8List uid) async {
     await sendCmd(ChameleonCommand.setJablotronEmulatorID, data: uid);
+  }
+
+  Future<void> setParadoxEmulatorID(Uint8List uid) async {
+    await sendCmd(ChameleonCommand.setParadoxEmulatorID, data: uid);
   }
 
   Future<void> setIdteckEmulatorID(Uint8List uid) async {
@@ -741,6 +755,15 @@ class ChameleonCommunicator {
     final keys =
         buildT55xxKeyTail(newKey, oldKeys, setPassword: setPassword);
     await sendCmd(ChameleonCommand.writeJablotronToT5577,
+        data: Uint8List.fromList([...uid, ...keys]));
+  }
+
+  Future<void> writeParadoxToT55XX(
+      Uint8List uid, Uint8List newKey, List<Uint8List> oldKeys,
+      {bool? setPassword}) async {
+    final keys =
+        buildT55xxKeyTail(newKey, oldKeys, setPassword: setPassword);
+    await sendCmd(ChameleonCommand.writeParadoxToT5577,
         data: Uint8List.fromList([...uid, ...keys]));
   }
 
@@ -1208,6 +1231,11 @@ class ChameleonCommunicator {
   Future<JablotronCard> getJablotronEmulatorID() async {
     return JablotronCard.fromBytes(
         (await sendCmd(ChameleonCommand.getJablotronEmulatorID))!.data);
+  }
+
+  Future<ParadoxCard> getParadoxEmulatorID() async {
+    return ParadoxCard.fromBytes(
+        (await sendCmd(ChameleonCommand.getParadoxEmulatorID))!.data);
   }
 
   Future<IdteckCard> getIdteckEmulatorID() async {

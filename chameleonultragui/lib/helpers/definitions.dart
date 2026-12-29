@@ -121,6 +121,10 @@ enum ChameleonCommand {
   getT55xxWriteFeatures(3028),
   scanJablotronTag(3019),
   writeJablotronToT5577(3020),
+  // Firmware data_cmd.h: CMD_LF_PARADOX_SCAN_TAG = 3022,
+  // CMD_LF_PARADOX_WRITE_TO_T55XX = 3023.
+  scanParadoxTag(3022),
+  writeParadoxToT5577(3023),
   lfSniff(3031),
 
   mf1LoadBlockData(4000),
@@ -191,7 +195,14 @@ enum ChameleonCommand {
   getJablotronEmulatorID(5011),
 
   setIdteckEmulatorID(5012),
-  getIdteckEmulatorID(5013);
+  getIdteckEmulatorID(5013),
+
+  // Firmware data_cmd.h: CMD_SET_PARADOX_EMULATOR_ID = 5014,
+  // CMD_GET_PARADOX_EMULATOR_ID = 5015. The firmware has no AWID commands
+  // yet (RfidResearchGroup/ChameleonUltra#526 asks for assigned numbers),
+  // so AWID stays out of the GUI until then.
+  setParadoxEmulatorID(5014),
+  getParadoxEmulatorID(5015);
 
   const ChameleonCommand(this.value);
   final int value;
@@ -207,8 +218,11 @@ enum TagType {
   pac(150),
   viking(170),
   jablotron(180),
+  paradox(190),
   hidProx(200),
   ioProx(201),
+  // 202 is Pyramid on the firmware's main; the AWID tag type number is
+  // still unassigned upstream and must not be claimed by saved cards.
   idteck(310),
   mifareMini(1000),
   mifare1K(1001),
@@ -671,6 +685,67 @@ class JablotronCard extends LFCard {
 
   JablotronCard({
     super.type = TagType.jablotron,
+    required super.uid,
+  });
+}
+
+class ParadoxCard extends LFCard {
+  // The firmware's paradox payload is 6 bytes, matching the CLI's
+  // paradox_fields() in chameleon_cli_unit.py:
+  //   [0] site code (u8), [1..2] user code (u16 big endian),
+  //   [3] card number high byte, [4] card number low byte, [5] CRC8.
+  int get siteCode => uid.isNotEmpty ? uid[0] : 0;
+  int get userCode => uid.length >= 3 ? (uid[1] << 8) | uid[2] : 0;
+  int get cardNumber => uid.length >= 5 ? (uid[3] << 8) | uid[4] : 0;
+
+  /// CRC-8/MAXIM-DOW used by the firmware for the trailing parity byte.
+  static int crc8Maxim(List<int> data) {
+    int crc = 0;
+    for (final byte in data) {
+      crc ^= byte;
+      for (int i = 0; i < 8; i++) {
+        crc = (crc & 1) != 0 ? ((crc >> 1) ^ 0x8C) : (crc >> 1);
+      }
+    }
+    return crc & 0xFF;
+  }
+
+  /// Builds the firmware's 6-byte identity from decimal fields.
+  factory ParadoxCard.fromFields({
+    required int siteCode,
+    required int userCode,
+    required int cardNumber,
+  }) {
+    RangeError.checkValueInInterval(siteCode, 0, 255, 'siteCode');
+    RangeError.checkValueInInterval(userCode, 0, 65535, 'userCode');
+    RangeError.checkValueInInterval(cardNumber, 0, 65535, 'cardNumber');
+    final data = Uint8List(6);
+    data.setAll(0, [
+      siteCode,
+      (userCode >> 8) & 0xFF,
+      userCode & 0xFF,
+      (cardNumber >> 8) & 0xFF,
+      cardNumber & 0xFF,
+    ]);
+    data[5] = crc8Maxim(data.sublist(0, 5));
+    return ParadoxCard(uid: data);
+  }
+
+  @override
+  String toViewableString() => uid.length < 5
+      ? toString()
+      : '$cardNumber (Site: $siteCode, User: $userCode, ${toString()})';
+
+  factory ParadoxCard.fromBytes(Uint8List bytes) {
+    return ParadoxCard(uid: bytes);
+  }
+
+  factory ParadoxCard.fromUID(String uid) {
+    return ParadoxCard.fromBytes(hexToBytes(uid));
+  }
+
+  ParadoxCard({
+    super.type = TagType.paradox,
     required super.uid,
   });
 }
